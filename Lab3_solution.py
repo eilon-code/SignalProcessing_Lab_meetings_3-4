@@ -148,8 +148,8 @@ def create_freq_vector(signal_length: int, sampling_freq: int, only_positive_hal
 if __name__ == "__main__":
     ecg, ppg, r_flag, fs = read_heart_file(f'heart{id_digit}.mat')
     tvec = create_time_vector(ecg.size, fs)
-    basic_plot(tvec, ecg, 'time [sec]', 'Amplitude [V]', 'ECG Signal') # ecg
-    basic_plot(tvec, ppg, 'time [sec]', 'Amplitude [V]', 'PPG Signal') # ppg
+    basic_plot(tvec, ecg, 'time [sec]', 'Amplitude [-]', 'ECG Signal') # ecg
+    basic_plot(tvec, ppg, 'time [sec]', 'Amplitude [-]', 'PPG Signal') # ppg
 
     print(f"Length of recording is {(1/fs)*ecg.size} seconds")
 
@@ -213,7 +213,7 @@ def calc_hr_ground_truth(r_flag: np.ndarray, sampling_freq: int) -> tuple[np.nda
 if __name__ == "__main__":
     bpm_ground_truth, bpm_ground_truth_times_vec = calc_hr_ground_truth(r_flag, fs)
     av_bpm = np.mean(bpm_ground_truth)
-    var_bpm = np.sqrt(np.var(bpm_ground_truth))
+    var_bpm = np.var(bpm_ground_truth)
     basic_plot(bpm_ground_truth_times_vec, bpm_ground_truth, 'Time [sec]', 'Heart Rate [BPM]', 'Pulse Rate wrt Time')
     print(f'The average heart rate is {int(np.round(av_bpm))} BPM')
     print(f'The standard deviation of the heart rate is {int(np.round(np.sqrt(var_bpm)))} BPM')
@@ -266,7 +266,7 @@ if __name__ == "__main__":
     ppg_seg_tvec = tvec[N*seg_ind:N*(seg_ind+1)] # sec
     print(f'The index of the segment is: {seg_ind}')
     print(f'The time of the segment is: {ppg_seg_tvec[0]} to {ppg_seg_tvec[N-1]} seconds, from the start of the recording')
-    basic_plot(ppg_seg_tvec, ppg_seg, 'Time [sec]', 'Amplitude', f'Segment {seg_ind}')
+    basic_plot(ppg_seg_tvec, ppg_seg_corrected, 'Time [sec]', 'Amplitude', f'Segment {seg_ind}')
     
     # calculate the auto-correlation of the segment and present it
     ppg_ac = correlate(ppg_seg_corrected, ppg_seg_corrected)
@@ -342,7 +342,7 @@ if __name__ == "__main__":
 
 # %%
 def hr_detect_corr(signal: np.ndarray, sampling_freq: int) -> float:
-   # limit the range of pitch frequencies
+    # limit the range of pitch frequencies
     pitch_f_max = 180/60 # [Hz]
     pitch_f_min = 30/60 # [Hz]
     idx_max = int(np.round(sampling_freq / pitch_f_min)) # samples
@@ -358,7 +358,7 @@ def hr_detect_corr(signal: np.ndarray, sampling_freq: int) -> float:
     peaks_values = signal_ac_positive_half[peaks_indices]
     # check if any peaks were found
     if(len(peaks_values) > 0):
-        return 60/((1/fs)*peaks_indices[np.argmax(peaks_values)])
+        return 60/((1/sampling_freq)*peaks_indices[np.argmax(peaks_values)])
     else:
         return 0
 
@@ -463,7 +463,7 @@ if __name__ == "__main__":
 
 # %%
 if __name__ == "__main__":
-    firlen = 50 # number of coeffs
+    firlen = 51 # number of coeffs (order 50)
     cutoff = 15/(fs/2)
     lp_fir = firwin(numtaps = firlen, cutoff = cutoff, window = 'hamming', pass_zero='lowpass')
     f, h = freqz(lp_fir, 1, fs)
@@ -475,7 +475,7 @@ if __name__ == "__main__":
 
     basic_plot2((1/fs)*np.arange(seg_start, seg_stop), ppg[seg_start:seg_stop], 
                 (1/fs)*np.arange(seg_start, seg_stop), ppg_filtered1[seg_start:seg_stop],
-                'Frequency [Hz] ', 'Amplitude', f'Before and After filtering, ppg[{seg_start}:{seg_stop}]', 'Before', 'After')
+                'Time [sec] ', 'Amplitude', f'Before and After filtering, ppg[{seg_start}:{seg_stop}]', 'Before', 'After')
 
 # %% [markdown]
 # Use pre-processing methods in order to remove the un-wanted effects from the signal before HR estimation
@@ -484,11 +484,10 @@ if __name__ == "__main__":
 if __name__ == "__main__":
 
     firlen = 1023 # number of coeffs
-    cutoff = 0.5/(fs/2)
-    hp_fir = firwin(numtaps = firlen, cutoff = cutoff, window = 'hamming', pass_zero='highpass')
+    hp_fir = firwin(numtaps = firlen, cutoff = 0.5, fs=fs, window = 'hamming', pass_zero='highpass')
     f, h = freqz(hp_fir, 1, fs)
-    basic_plot((f/np.pi) * (fs/2), 20*np.log10(np.abs(h)), 'Frequency [Hz]', 'Amplitude [dB]', f'FIR lowpass with 15[Hz] cutoff, {firlen} taps') # plot the frequency response of the filter
-     
+    basic_plot((f/np.pi) * (fs/2), 20*np.log10(np.abs(h)), 'Frequency [Hz]', 'Amplitude [dB]', f'FIR highpass with 0.5[Hz] cutoff, {firlen} taps') # plot the frequency response of the filter
+    plt.xlim([0, 2])
     # ppg_clean = ppg_filtered1 - median_filter(ppg_filtered1, 50)
     ppg_clean = filtfilt(hp_fir, 1, ppg_filtered1)
            
